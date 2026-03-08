@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GitHub Copilot Usage Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header svg { color: #58a6ff; }
+
+    header h1 {
+      font-size: 1.4rem;
+      color: #f0f6fc;
+      font-weight: 600;
+    }
+
+    header .subtitle {
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-left: auto;
+    }
+
+    .container { padding: 32px; max-width: 1400px; margin: 0 auto; }
+
+    .refresh-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    button {
+      background: #238636;
+      color: #fff;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: background 0.2s;
+    }
+
+    button:hover { background: #2ea043; }
+    button:disabled { background: #3d4450; cursor: not-allowed; }
+
+    .last-updated { font-size: 0.8rem; color: #8b949e; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .stat-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .stat-card .label {
+      font-size: 0.78rem;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 8px;
+    }
+
+    .stat-card .value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #58a6ff;
+    }
+
+    .stat-card .sublabel {
+      font-size: 0.75rem;
+      color: #8b949e;
+      margin-top: 4px;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 24px;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      color: #f0f6fc;
+      margin-bottom: 20px;
+      font-weight: 600;
+    }
+
+    .chart-wrap { position: relative; height: 260px; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid #30363d;
+      color: #8b949e;
+      font-weight: 500;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #21262d;
+      color: #c9d1d9;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1c2128; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      background: #1f4068;
+      color: #58a6ff;
+    }
+
+    .error-box {
+      background: #2d1117;
+      border: 1px solid #6e040f;
+      border-radius: 8px;
+      padding: 16px;
+      color: #f85149;
+      font-size: 0.875rem;
+    }
+
+    .loading {
+      text-align: center;
+      color: #8b949e;
+      padding: 48px 0;
+      font-size: 0.95rem;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 20px; height: 20px;
+      border: 2px solid #30363d;
+      border-top-color: #58a6ff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 0;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      color: #8b949e;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    .tab.active { color: #f0f6fc; border-bottom-color: #f78166; }
+    .tab:hover:not(.active) { color: #c9d1d9; }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .model-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .model-bar .name {
+      min-width: 180px;
+      font-size: 0.82rem;
+      color: #c9d1d9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 10px;
+      background: #21262d;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 5px;
+      background: linear-gradient(90deg, #1f6feb, #58a6ff);
+      transition: width 0.6s ease;
+    }
+
+    .model-bar .count {
+      min-width: 60px;
+      text-align: right;
+      font-size: 0.82rem;
+      color: #8b949e;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/>
+  </svg>
+  <h1>GitHub Copilot Usage Dashboard</h1>
+  <span class="subtitle">
+    {% if org %}Org: <strong>{{ org }}</strong>{% endif %}
+    {% if enterprise %} &nbsp;|&nbsp; Enterprise: <strong>{{ enterprise }}</strong>{% endif %}
+  </span>
+</header>
+
+<div class="container">
+
+  <div class="refresh-bar">
+    <button id="refreshBtn" onclick="loadAll()">&#8635; Refresh</button>
+    <span class="last-updated" id="lastUpdated"></span>
+  </div>
+
+  <!-- Summary stats -->
+  <div class="stats-grid" id="statsGrid">
+    <div class="loading"><span class="spinner"></span>Loading...</div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" onclick="showTab('overview')">Overview</div>
+    <div class="tab" onclick="showTab('models')">Models</div>
+    <div class="tab" onclick="showTab('seats')">Seats</div>
+    <div class="tab" onclick="showTab('raw')">Raw Data</div>
+  </div>
+
+  <!-- Overview tab -->
+  <div class="tab-content active" id="tab-overview">
+    <div class="charts-grid">
+      <div class="card">
+        <h2>Daily Suggestions &amp; Acceptances</h2>
+        <div class="chart-wrap"><canvas id="chartSuggestions"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Acceptance Rate Over Time</h2>
+        <div class="chart-wrap"><canvas id="chartAcceptance"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Active Users Over Time</h2>
+        <div class="chart-wrap"><canvas id="chartUsers"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Languages Breakdown</h2>
+        <div class="chart-wrap"><canvas id="chartLanguages"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Models tab -->
+  <div class="tab-content" id="tab-models">
+    <div class="card">
+      <h2>Model Usage Breakdown</h2>
+      <div id="modelBars"><div class="loading"><span class="spinner"></span>Loading...</div></div>
+    </div>
+    <br/>
+    <div class="card">
+      <h2>Model Usage Table</h2>
+      <div class="table-wrap" id="modelTable"></div>
+    </div>
+  </div>
+
+  <!-- Seats tab -->
+  <div class="tab-content" id="tab-seats">
+    <div class="card">
+      <h2>Assigned Seats</h2>
+      <div class="table-wrap" id="seatsTable"><div class="loading"><span class="spinner"></span>Loading...</div></div>
+    </div>
+  </div>
+
+  <!-- Raw data tab -->
+  <div class="tab-content" id="tab-raw">
+    <div class="card">
+      <h2>Raw API Response</h2>
+      <pre id="rawData" style="font-size:0.78rem;overflow:auto;max-height:600px;color:#8b949e;"></pre>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let allData = {};
+  let charts = {};
+
+  function showTab(name) {
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      t.classList.toggle('active', ['overview','models','seats','raw'][i] === name);
+    });
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+  }
+
+  function destroyChart(id) {
+    if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+  }
+
+  function mkChart(id, config) {
+    destroyChart(id);
+    const ctx = document.getElementById(id);
+    if (!ctx) return;
+    charts[id] = new Chart(ctx, config);
+  }
+
+  // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  function usageDays(data) {
+    // Support both /usage and /metrics response shapes
+    const raw = data?.org_usage || data?.enterprise_usage || data?.org_metrics || data?.enterprise_metrics || [];
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  function extractModelCounts(days) {
+    // metrics API: day.copilot_ide_code_completions.editors[].models[]
+    const counts = {};
+    for (const day of days) {
+      const editors = day?.copilot_ide_code_completions?.editors || [];
+      for (const ed of editors) {
+        for (const m of (ed.models || [])) {
+          const name = m.name || m.model || 'unknown';
+          const sug = m.total_code_suggestions ?? m.suggestions_count ?? 0;
+          counts[name] = (counts[name] || 0) + sug;
+        }
+      }
+      // legacy usage API shape
+      const breakdown = day?.breakdown || [];
+      for (const b of breakdown) {
+        const name = b.model || b.language || 'unknown';
+        const sug = b.suggestions_count ?? 0;
+        counts[name] = (counts[name] || 0) + sug;
+      }
+    }
+    return counts;
+  }
+
+  function extractLanguageCounts(days) {
+    const counts = {};
+    for (const day of days) {
+      // metrics API
+      const editors = day?.copilot_ide_code_completions?.editors || [];
+      for (const ed of editors) {
+        for (const m of (ed.models || [])) {
+          for (const lang of (m.languages || [])) {
+            const name = lang.name || 'unknown';
+            const sug = lang.total_code_suggestions ?? lang.suggestions_count ?? 0;
+            counts[name] = (counts[name] || 0) + sug;
+          }
+        }
+      }
+      // legacy usage API
+      const breakdown = day?.breakdown || [];
+      for (const b of breakdown) {
+        const name = b.language || 'unknown';
+        const sug = b.suggestions_count ?? 0;
+        counts[name] = (counts[name] || 0) + sug;
+      }
+    }
+    return counts;
+  }
+
+  // ─── Render ────────────────────────────────────────────────────────────────
+
+  function renderStats(days) {
+    if (!days.length) {
+      document.getElementById('statsGrid').innerHTML =
+        '<div class="error-box">No usage data available. Check your token and org/enterprise settings.</div>';
+      return;
+    }
+
+    let totalSug = 0, totalAcc = 0, maxUsers = 0, totalActive = 0;
+    for (const d of days) {
+      // metrics API
+      const completions = d?.copilot_ide_code_completions;
+      if (completions) {
+        for (const ed of (completions.editors || [])) {
+          for (const m of (ed.models || [])) {
+            for (const lang of (m.languages || [])) {
+              totalSug += lang.total_code_suggestions ?? 0;
+              totalAcc += lang.total_code_acceptances ?? 0;
+            }
+          }
+        }
+        const u = d.total_active_users ?? 0;
+        if (u > maxUsers) maxUsers = u;
+        totalActive += u;
+      } else {
+        // legacy
+        totalSug += d.total_suggestions_count ?? 0;
+        totalAcc += d.total_acceptances_count ?? 0;
+        const u = d.total_active_users ?? 0;
+        if (u > maxUsers) maxUsers = u;
+        totalActive += u;
+      }
+    }
+
+    const rate = totalSug > 0 ? ((totalAcc / totalSug) * 100).toFixed(1) : '0.0';
+    const avgUsers = days.length > 0 ? (totalActive / days.length).toFixed(1) : 0;
+
+    document.getElementById('statsGrid').innerHTML = `
+      <div class="stat-card">
+        <div class="label">Total Suggestions</div>
+        <div class="value">${totalSug.toLocaleString()}</div>
+        <div class="sublabel">Last ${days.length} day(s)</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Total Acceptances</div>
+        <div class="value">${totalAcc.toLocaleString()}</div>
+        <div class="sublabel">Lines of code accepted</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Acceptance Rate</div>
+        <div class="value">${rate}%</div>
+        <div class="sublabel">Acceptances / Suggestions</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Peak Active Users</div>
+        <div class="value">${maxUsers.toLocaleString()}</div>
+        <div class="sublabel">Avg ${avgUsers}/day</div>
+      </div>
+    `;
+  }
+
+  function renderCharts(days) {
+    if (!days.length) return;
+
+    const labels = days.map(d => d.date || d.day || '');
+    const suggestions = [], acceptances = [], rates = [], users = [];
+
+    for (const d of days) {
+      let sug = 0, acc = 0;
+      const completions = d?.copilot_ide_code_completions;
+      if (completions) {
+        for (const ed of (completions.editors || [])) {
+          for (const m of (ed.models || [])) {
+            for (const lang of (m.languages || [])) {
+              sug += lang.total_code_suggestions ?? 0;
+              acc += lang.total_code_acceptances ?? 0;
+            }
+          }
+        }
+      } else {
+        sug = d.total_suggestions_count ?? 0;
+        acc = d.total_acceptances_count ?? 0;
+      }
+      suggestions.push(sug);
+      acceptances.push(acc);
+      rates.push(sug > 0 ? +((acc / sug) * 100).toFixed(1) : 0);
+      users.push(d.total_active_users ?? 0);
+    }
+
+    const gridColor = 'rgba(48,54,61,0.6)';
+    const baseOpts = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8b949e' } } },
+      scales: {
+        x: { ticks: { color: '#8b949e', maxRotation: 45 }, grid: { color: gridColor } },
+        y: { ticks: { color: '#8b949e' }, grid: { color: gridColor }, beginAtZero: true }
+      }
+    };
+
+    mkChart('chartSuggestions', {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Suggestions', data: suggestions, backgroundColor: 'rgba(31,111,235,0.7)', borderRadius: 4 },
+          { label: 'Acceptances', data: acceptances, backgroundColor: 'rgba(46,160,67,0.7)', borderRadius: 4 },
+        ]
+      },
+      options: baseOpts
+    });
+
+    mkChart('chartAcceptance', {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Acceptance Rate (%)',
+          data: rates,
+          borderColor: '#f78166',
+          backgroundColor: 'rgba(247,129,102,0.15)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3,
+        }]
+      },
+      options: baseOpts
+    });
+
+    mkChart('chartUsers', {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Active Users',
+          data: users,
+          borderColor: '#58a6ff',
+          backgroundColor: 'rgba(88,166,255,0.15)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3,
+        }]
+      },
+      options: baseOpts
+    });
+
+    // Languages doughnut
+    const langCounts = extractLanguageCounts(days);
+    const topLangs = Object.entries(langCounts).sort((a,b)=>b[1]-a[1]).slice(0, 10);
+    const langColors = ['#58a6ff','#3fb950','#f78166','#d2a8ff','#ffa657','#79c0ff','#56d364','#ff7b72','#bc8cff','#f0883e'];
+
+    if (topLangs.length) {
+      mkChart('chartLanguages', {
+        type: 'doughnut',
+        data: {
+          labels: topLangs.map(l=>l[0]),
+          datasets: [{ data: topLangs.map(l=>l[1]), backgroundColor: langColors }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right', labels: { color: '#8b949e', boxWidth: 12 } }
+          }
+        }
+      });
+    }
+  }
+
+  function renderModels(days) {
+    const counts = extractModelCounts(days);
+    const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+    const max = sorted[0]?.[1] || 1;
+
+    if (!sorted.length) {
+      document.getElementById('modelBars').innerHTML = '<div class="error-box">No model data found.</div>';
+      document.getElementById('modelTable').innerHTML = '';
+      return;
+    }
+
+    const barsHtml = sorted.map(([name, count]) => `
+      <div class="model-bar">
+        <div class="name" title="${name}">${name}</div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${(count/max*100).toFixed(1)}%"></div>
+        </div>
+        <div class="count">${count.toLocaleString()}</div>
+      </div>
+    `).join('');
+    document.getElementById('modelBars').innerHTML = barsHtml;
+
+    const rows = sorted.map(([name, count], i) => `
+      <tr>
+        <td>${i+1}</td>
+        <td><span class="badge">${name}</span></td>
+        <td>${count.toLocaleString()}</td>
+        <td>${(count/sorted.reduce((s,[,v])=>s+v,0)*100).toFixed(1)}%</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('modelTable').innerHTML = `
+      <table>
+        <thead><tr><th>#</th><th>Model</th><th>Suggestions</th><th>Share</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function renderSeats(seatsData) {
+    const el = document.getElementById('seatsTable');
+    if (!seatsData || seatsData.error) {
+      el.innerHTML = `<div class="error-box">${seatsData?.error || 'No seats data available.'}</div>`;
+      return;
+    }
+
+    const seats = seatsData.seats || [];
+    if (!seats.length) {
+      el.innerHTML = '<div class="error-box">No seat assignments found.</div>';
+      return;
+    }
+
+    const rows = seats.map(s => `
+      <tr>
+        <td><img src="${s.assignee?.avatar_url || ''}" width="24" height="24" style="border-radius:50%;vertical-align:middle;margin-right:8px;">${s.assignee?.login || 'N/A'}</td>
+        <td>${s.created_at ? new Date(s.created_at).toLocaleDateString() : 'N/A'}</td>
+        <td>${s.last_activity_at ? new Date(s.last_activity_at).toLocaleDateString() : 'Never'}</td>
+        <td>${s.last_activity_editor || 'N/A'}</td>
+        <td><span class="badge">${s.plan_type || 'copilot'}</span></td>
+      </tr>
+    `).join('');
+
+    el.innerHTML = `
+      <table>
+        <thead><tr><th>User</th><th>Assigned</th><th>Last Active</th><th>Editor</th><th>Plan</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p style="padding:12px;font-size:0.8rem;color:#8b949e;">Total seats: ${seatsData.total_seats || seats.length}</p>
+    `;
+  }
+
+  // ─── Main load ──────────────────────────────────────────────────────────────
+
+  async function loadAll() {
+    const btn = document.getElementById('refreshBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Loading...';
+
+    document.getElementById('statsGrid').innerHTML = '<div class="loading"><span class="spinner"></span>Loading...</div>';
+    document.getElementById('modelBars').innerHTML = '<div class="loading"><span class="spinner"></span>Loading...</div>';
+    document.getElementById('seatsTable').innerHTML = '<div class="loading"><span class="spinner"></span>Loading...</div>';
+
+    try {
+      const resp = await fetch('/api/all');
+      allData = await resp.json();
+
+      // Prefer metrics API data, fall back to usage API
+      const usageData = allData.usage || {};
+      const metricsData = allData.metrics || {};
+
+      const days = usageDays(metricsData).length
+        ? usageDays(metricsData)
+        : usageDays(usageData);
+
+      renderStats(days);
+      renderCharts(days);
+      renderModels(days);
+      renderSeats(allData.seats);
+
+      document.getElementById('rawData').textContent = JSON.stringify(allData, null, 2);
+      document.getElementById('lastUpdated').textContent =
+        'Last updated: ' + new Date().toLocaleTimeString();
+    } catch(e) {
+      document.getElementById('statsGrid').innerHTML =
+        `<div class="error-box">Failed to load data: ${e.message}</div>`;
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '&#8635; Refresh';
+  }
+
+  loadAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.aider.conf.yml
+.aider.model.settings.yml
+.aider.tags.cache.v3/
+.aider.chat.history.md
+.aider*
+.env
+__pycache__/
+*.pyc
+venv/
+.venv/
